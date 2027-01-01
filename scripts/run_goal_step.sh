@@ -7,9 +7,9 @@
 # Use this on macOS/Linux when you'd rather not depend on Python.
 # The Python version is canonical; if these diverge, prefer the .py.
 #
-# NOTE: This bash variant enforces only the iteration cap (env-var
-# GOAL_MAX_ITERATIONS, default 12). For full USD/token budget enforcement
-# driven by a ## Budget section in GOAL.md, use run_goal_step.py — bash math
+# NOTE: This bash variant enforces only the iteration cap: `max_iterations` in
+# GOAL.md's ## Budget section, or GOAL_MAX_ITERATIONS (default 12) when GOAL.md
+# does not set one. For USD/token caps, use run_goal_step.py — bash math
 # on archived JSONs would require either jq or a Python helper, neither of
 # which is worth the dependency for the simpler runner.
 set -euo pipefail
@@ -39,15 +39,40 @@ fi
 # Source of truth: file count in .goal-runs/ (matches Python). Falls back to
 # progress-log-line count if .goal-runs/ doesn't exist yet (first run, or
 # legacy goal predating the archive).
-MAX_ITER="${GOAL_MAX_ITERATIONS:-12}"
+#
+# The cap comes from GOAL.md first. GOAL_MAX_ITERATIONS is only a fallback, so
+# a variable left in the environment can never raise a goal's own cap. The awk
+# follows parse_budget() in the Python runner: last valid value wins, anything
+# that is not a number is ignored, and 2.5 stops after the third run.
+MAX_ITER=$(awk '
+  { sub(/\r$/, "") }
+  /^[ \t]*## / {
+    h = tolower($0); gsub(/^[ \t]+|[ \t]+$/, "", h)
+    in_budget = (h == "## budget"); next
+  }
+  in_budget && tolower($0) ~ /^[ \t]*-[ \t]*max_iterations[ \t]*:[ \t]*([0-9]+\.?[0-9]*|\.[0-9]+)[ \t]*$/ {
+    v = $0; sub(/^[^:]*:[ \t]*/, "", v); v += 0
+    cap = (v > int(v)) ? int(v) + 1 : int(v)
+  }
+  END { if (cap != "") printf "%d\n", cap }
+' GOAL.md)
+CAP_SOURCE="max_iterations in GOAL.md"
+if [[ -z "$MAX_ITER" ]]; then
+  MAX_ITER="${GOAL_MAX_ITERATIONS:-12}"
+  CAP_SOURCE="GOAL_MAX_ITERATIONS, default 12"
+fi
+if [[ ! "$MAX_ITER" =~ ^[0-9]+$ ]]; then
+  echo "[goal-step] ERROR: GOAL_MAX_ITERATIONS must be a whole number, got '$MAX_ITER'." >&2
+  exit 1
+fi
 if [[ -d .goal-runs ]]; then
   ITER_COUNT=$(find .goal-runs -maxdepth 1 -name '*.json' -type f 2>/dev/null | wc -l | tr -d ' ')
 else
   ITER_COUNT=$(grep -cE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' GOAL.md || true)
 fi
-if [[ "$ITER_COUNT" -ge "$MAX_ITER" ]]; then
+if (( 10#$ITER_COUNT >= 10#$MAX_ITER )); then
   echo "[goal-step] $PROJECT_DIR: $ITER_COUNT iterations already logged " \
-       "(cap=$MAX_ITER), skipping. Override with GOAL_MAX_ITERATIONS env var."
+       "(cap=$MAX_ITER, from $CAP_SOURCE), skipping."
   exit 0
 fi
 
