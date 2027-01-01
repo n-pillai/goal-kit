@@ -31,12 +31,9 @@ goal-kit/
 │       ├── goal-pause.md      ← /goal-pause
 │       ├── goal-resume.md     ← /goal-resume
 │       └── goal-clear.md      ← /goal-clear
-├── scripts/
-│   ├── run_goal_step.py       ← one iteration of the loop (call from cron/scheduler)
-│   └── run_goal_step.sh       ← bash variant (parity-maintained with .py)
-└── sdk-harness/
-    ├── README.md              ← when/why to graduate to this
-    └── goal_loop.py           ← Agent SDK stub for tighter continuation
+└── scripts/
+    ├── run_goal_step.py       ← one iteration of the loop (call from cron/scheduler)
+    └── run_goal_step.sh       ← bash variant (parity-maintained with .py)
 ```
 
 After the first run, two more paths appear at the project root:
@@ -128,7 +125,7 @@ support the plugin system:
 
 ## Running the loop
 
-**Option A — Scheduled task (recommended to start).** Set up a cron job (or a
+Set up a cron job (or a
 Cowork scheduled task) to run `scripts/run_goal_step.py` every 15 minutes. It
 no-ops when the goal is missing or not `active`. Example crontab:
 
@@ -147,10 +144,6 @@ no-ops when the goal is missing or not `active`. Example crontab:
 For Cowork, ask Claude: "set up a scheduled task to run goal-step every 15 min
 in <project>" and it will create one with the
 `mcp__scheduled-tasks__create_scheduled_task` tool.
-
-**Option B — Agent SDK harness (graduate when needed).** See `sdk-harness/`.
-Use this when you want sub-15-minute iteration cadence, hard token budgets,
-or programmatic stop detection.
 
 ## Why this works
 
